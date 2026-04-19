@@ -1,0 +1,18 @@
+# Gradle / Android Studio
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Kotlin
+*.kotlin_metadata
+
+# Gradle wrapper JAR is not committed here — see README build step.
+gradle/wrapper/gradle-wrapper.jar
+
+# macOS
+.DS_Store
