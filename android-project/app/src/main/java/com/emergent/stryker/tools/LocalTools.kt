@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
 import java.io.File
 
 /**
@@ -27,12 +28,14 @@ object LocalTools {
         "ping -c 2 1.1.1.1", "ping -c 2 8.8.8.8",
     )
 
+    @Serializable
     data class ExecResult(
         val command: String,
         val exitCode: Int,
         val stdout: String,
         val stderr: String,
         val durationMs: Long,
+        val timestamp: Long = System.currentTimeMillis(),
     )
 
     fun isWhitelisted(cmd: String): Boolean {

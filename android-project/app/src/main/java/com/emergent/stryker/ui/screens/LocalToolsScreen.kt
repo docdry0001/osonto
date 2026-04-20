@@ -3,14 +3,13 @@ package com.emergent.stryker.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import com.emergent.stryker.data.repository.ServiceLocator
 import com.emergent.stryker.tools.LocalTools
 import kotlinx.coroutines.launch
 
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 fun LocalToolsScreen(nav: NavHostController) {
     val context = LocalContext.current
     var cmd by remember { mutableStateOf("uname -a") }
-    var history by remember { mutableStateOf<List<LocalTools.ExecResult>>(emptyList()) }
+    val persisted by ServiceLocator.settings.shellHistoryFlow.collectAsState(initial = emptyList())
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -43,6 +43,15 @@ fun LocalToolsScreen(nav: NavHostController) {
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                    }
+                },
+                actions = {
+                    if (persisted.isNotEmpty()) {
+                        IconButton(onClick = {
+                            scope.launch { ServiceLocator.settings.clearShellHistory() }
+                        }) {
+                            Icon(Icons.Default.DeleteSweep, null)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -57,7 +66,7 @@ fun LocalToolsScreen(nav: NavHostController) {
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                "Sandboxed shell · runs inside app data dir · no root.",
+                "Sandboxed shell · runs inside app data dir · no root · last 20 runs persist.",
                 color = Color(0xFF8FA1AD),
                 fontSize = 11.sp,
                 modifier = Modifier.padding(bottom = 8.dp),
@@ -82,7 +91,8 @@ fun LocalToolsScreen(nav: NavHostController) {
                     busy = true
                     scope.launch {
                         val r = LocalTools.run(context, cmd)
-                        history = listOf(r) + history
+                        val next = (listOf(r) + persisted).take(20)
+                        ServiceLocator.settings.setShellHistory(next)
                         busy = false
                     }
                 },
@@ -100,10 +110,11 @@ fun LocalToolsScreen(nav: NavHostController) {
             FlowRowChips(items = LocalTools.WHITELIST) { cmd = it }
 
             Spacer(Modifier.height(14.dp))
-            if (history.isEmpty()) {
-                Text("Output appears here.", color = Color(0xFF8FA1AD), fontSize = 12.sp)
+            if (persisted.isEmpty()) {
+                Text("Output appears here. Past runs are stored in DataStore.",
+                    color = Color(0xFF8FA1AD), fontSize = 12.sp)
             } else {
-                history.forEach { res -> ResultBlock(res); Spacer(Modifier.height(10.dp)) }
+                persisted.forEach { res -> ResultBlock(res); Spacer(Modifier.height(10.dp)) }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -127,7 +138,6 @@ fun LocalToolsScreen(nav: NavHostController) {
 
 @Composable
 private fun FlowRowChips(items: List<String>, onClick: (String) -> Unit) {
-    // Compact wrap-row implementation without relying on FlowRow (experimental API)
     Column {
         items.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

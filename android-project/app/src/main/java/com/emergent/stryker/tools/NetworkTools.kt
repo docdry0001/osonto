@@ -6,7 +6,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 
@@ -125,4 +129,107 @@ object NetworkTools {
 
     private fun elapsedMs(startedNs: Long): Long =
         ((System.nanoTime() - startedNs) / 1_000_000.0).toLong()
+
+    // ------ DNS lookup ------------------------------------------------------
+
+    data class DnsAddress(val family: String, val address: String)
+    data class DnsLookup(
+        val host: String,
+        val addresses: List<DnsAddress>,
+        val reverse: String?,
+        val latencyMs: Long,
+        val error: String? = null,
+    )
+
+    suspend fun dnsLookup(host: String): DnsLookup = withContext(Dispatchers.IO) {
+        val cleanHost = host.trim()
+            .removePrefix("http://")
+            .removePrefix("https://")
+            .substringBefore('/')
+            .substringBefore(':')
+        val started = System.nanoTime()
+        try {
+            val all = InetAddress.getAllByName(cleanHost)
+            val addrs = all.map { addr ->
+                val fam = when (addr) {
+                    is Inet4Address -> "A"
+                    is Inet6Address -> "AAAA"
+                    else -> "?"
+                }
+                DnsAddress(family = fam, address = addr.hostAddress ?: "?")
+            }
+            val reverse = runCatching {
+                val canonical = all.first().canonicalHostName
+                if (canonical == all.first().hostAddress) null else canonical
+            }.getOrNull()
+            DnsLookup(
+                host = cleanHost,
+                addresses = addrs,
+                reverse = reverse,
+                latencyMs = elapsedMs(started),
+            )
+        } catch (t: Throwable) {
+            DnsLookup(
+                host = cleanHost,
+                addresses = emptyList(),
+                reverse = null,
+                latencyMs = elapsedMs(started),
+                error = t::class.java.simpleName + ": " + (t.message ?: ""),
+            )
+        }
+    }
+
+    // ------ Hop-count probe (traceroute-ish, no root) ----------------------
+
+    data class HopProbe(val ttl: Int, val reachable: Boolean, val latencyMs: Long)
+    data class HopCount(
+        val host: String,
+        val minTtl: Int?,
+        val maxHops: Int,
+        val probes: List<HopProbe>,
+        val error: String? = null,
+    )
+
+    /**
+     * Pseudo-traceroute that does NOT require root: calls
+     * `InetAddress.isReachable(nif, ttl, timeout)` for increasing TTLs and
+     * records the smallest TTL that succeeds. Intermediate hop IPs cannot
+     * be retrieved without raw sockets (CAP_NET_RAW), so we report hop
+     * *count* only. This is still useful for path-length changes, NAT
+     * detection and connectivity sanity checks.
+     */
+    suspend fun hopCount(
+        host: String,
+        maxHops: Int = 20,
+        perHopTimeoutMs: Int = 1200,
+    ): HopCount = withContext(Dispatchers.IO) {
+        val cleanHost = host.trim()
+            .removePrefix("http://")
+            .removePrefix("https://")
+            .substringBefore('/')
+            .substringBefore(':')
+        val addr = runCatching { InetAddress.getByName(cleanHost) }.getOrElse { t ->
+            return@withContext HopCount(
+                host = cleanHost,
+                minTtl = null,
+                maxHops = maxHops,
+                probes = emptyList(),
+                error = t::class.java.simpleName + ": " + (t.message ?: ""),
+            )
+        }
+        val nif: NetworkInterface? = runCatching { NetworkInterface.getByInetAddress(addr) }.getOrNull()
+        val probes = mutableListOf<HopProbe>()
+        var minTtl: Int? = null
+        for (ttl in 1..maxHops) {
+            val started = System.nanoTime()
+            val ok = runCatching { addr.isReachable(nif, ttl, perHopTimeoutMs) }.getOrDefault(false)
+            val latency = elapsedMs(started)
+            probes.add(HopProbe(ttl, ok, latency))
+            if (ok && minTtl == null) {
+                minTtl = ttl
+                break
+            }
+        }
+        HopCount(cleanHost, minTtl, maxHops, probes)
+    }
 }

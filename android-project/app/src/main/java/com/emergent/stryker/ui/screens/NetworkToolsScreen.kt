@@ -30,6 +30,8 @@ fun NetworkToolsScreen(nav: NavHostController) {
     var probe by remember { mutableStateOf<NetworkTools.HttpProbe?>(null) }
     var ports by remember { mutableStateOf<List<NetworkTools.PortProbe>>(emptyList()) }
     var ping by remember { mutableStateOf<NetworkTools.Reachability?>(null) }
+    var dns by remember { mutableStateOf<NetworkTools.DnsLookup?>(null) }
+    var hops by remember { mutableStateOf<NetworkTools.HopCount?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -91,6 +93,19 @@ fun NetworkToolsScreen(nav: NavHostController) {
                 ) { Text("TCP ping") }
             }
             Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !busy,
+                    onClick = { run { dns = NetworkTools.dnsLookup(target) } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("DNS lookup") }
+                Button(
+                    enabled = !busy,
+                    onClick = { run { hops = NetworkTools.hopCount(target) } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Hop count") }
+            }
+            Spacer(Modifier.height(8.dp))
             Button(
                 enabled = !busy,
                 onClick = { run { ports = NetworkTools.portScan(target) } },
@@ -124,6 +139,55 @@ fun NetworkToolsScreen(nav: NavHostController) {
                     kv("Reachable", if (r.reachable) "yes" else "no",
                         color = if (r.reachable) Color(0xFF3DDC84) else Color(0xFFFF8A8A))
                     kv("Latency", "${r.latencyMs} ms")
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            dns?.let { d ->
+                Card("DNS lookup") {
+                    kv("Host", d.host)
+                    d.error?.let { kv("Error", it, color = Color(0xFFFF8A8A)) }
+                    if (d.addresses.isEmpty() && d.error == null) {
+                        Text("No records.", color = Color(0xFF8FA1AD), fontSize = 12.sp)
+                    }
+                    d.addresses.forEach { a ->
+                        kv(a.family, a.address, color = Color(0xFF3DDC84))
+                    }
+                    d.reverse?.let { kv("PTR", it) }
+                    kv("Latency", "${d.latencyMs} ms")
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            hops?.let { h ->
+                Card("Hop count (${h.minTtl ?: "unreachable"} / ${h.maxHops})") {
+                    Text(
+                        "Privilege-less traceroute: intermediate hop IPs require raw " +
+                                "sockets (CAP_NET_RAW) which Android does not grant. This " +
+                                "reports the minimum TTL that reaches the target.",
+                        color = Color(0xFF8FA1AD),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    h.error?.let { kv("Error", it, color = Color(0xFFFF8A8A)) }
+                    kv("Host", h.host)
+                    kv("Min TTL", h.minTtl?.toString() ?: "— (no hop in ${h.maxHops})")
+                    h.probes.forEach { p ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            Text(
+                                "ttl=${p.ttl.toString().padStart(2)}",
+                                color = Color(0xFFC9D4DC),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.width(70.dp),
+                            )
+                            Text(
+                                if (p.reachable) "reached" else "expired",
+                                color = if (p.reachable) Color(0xFF3DDC84) else Color(0xFF8FA1AD),
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("${p.latencyMs} ms", color = Color(0xFF8FA1AD), fontSize = 11.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }
