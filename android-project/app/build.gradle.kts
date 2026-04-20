@@ -92,5 +92,9 @@ dependencies {
     // DataStore (persist settings + history cache)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
+    // Biometric auth (history lock)
+    implementation("androidx.biometric:biometric:1.2.0-alpha05")
+    implementation("androidx.fragment:fragment-ktx:1.8.4")
+
     testImplementation("junit:junit:4.13.2")
 }

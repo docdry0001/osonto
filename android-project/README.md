@@ -16,6 +16,14 @@ backend in this repo).
   - Real backend probes public profile URLs
   - Structured report with Verified / Likely / Unverified confidence tags
   - Markdown export (tap "Copy MD" on the report header)
+- **Network Tools**: HTTP probe (status / Server / Content-Type / latency),
+  parallel TCP port scan over 24 common ports, TCP ping
+- **Local Tools**: sandboxed shell that executes a whitelist of safe
+  commands inside the app's private data directory, plus documented
+  Alpine-on-PRoot install procedure for a full chroot (no root required)
+- **Biometric lock** on the History screen (`androidx.biometric`) — can be
+  toggled from Settings; falls open gracefully when no biometric is
+  enrolled
 - **History** of past scans with confidence chips
 - **Offline fallback**: a local deterministic agent kicks in if the backend is
   unreachable so the UI never hangs
@@ -132,10 +140,12 @@ expose the endpoints documented in `backend/server.py`:
 
 ## Known gaps (deliberately scoped as placeholders)
 
-- `Network` and `Local` modules render architectural placeholders. The
-  repository layer is ready; hook actual scanners / chroot executors as
-  follow-ups.
-- No biometric lock on history (add `androidx.biometric` if desired).
+- Full **Alpine chroot** via PRoot requires shipping a rootfs (~30 MB); the
+  Local Tools screen shows the documented install procedure that the user
+  follows once on device. The sandboxed shell (inside the app's private
+  data dir) is fully functional out of the box.
+- No cloud sync of history — data stays local (MongoDB on the backend you
+  control).
 
 ## License
 

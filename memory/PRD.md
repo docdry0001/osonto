@@ -10,39 +10,69 @@ agent** powered by **Claude Sonnet 4.5**. Delivered as:
 2. A **FastAPI backend** (`/app/backend/`) exposing the OSINT agent pipeline,
    consumed by the Android app via Retrofit/OkHttp.
 3. A lightweight **Expo demo client** (`/app/frontend/app/index.tsx`) that
-   exercises the same backend in the Emergent preview — useful for QA and
-   live demonstrations without booting an emulator.
+   exercises the same backend in the Emergent preview.
 
 ## Features (Android)
-- Home grid with modules: OSINT, Network, Local, Modules Manager, History, Settings
-- OSINT screen: target input → 4-step stepper (Plan/Collect/Extract/Report) → structured report
-  - Sections: Executive Summary, Possible Profiles, Public Mentions, Correlated Data, Confidence Level, Sources
-  - Confidence chips: Verified / Likely / Unverified
-  - Copy-as-Markdown export
-  - Open profile/source URLs in the browser
-- History screen: list of past scans from backend, tap to re-open, swipe delete
-- Settings screen: runtime backend URL override (DataStore persisted)
-- Offline fallback: `LocalOsintAgent` returns heuristic results if the backend is unreachable
+
+### Home / navigation
+- Module grid: OSINT, Network, Local, Modules Manager, History, Settings
+
+### OSINT module
+- Target input (username / email / domain / name), classified automatically
+- Agent stepper (Plan → Collect → Extract → Report)
+- Structured report with sections: Executive Summary, Possible Profiles,
+  Public Mentions, Correlated Data, Confidence Level, Sources
+- Confidence chips: Verified / Likely / Unverified
+- Copy-as-Markdown export
+- Tap profile/source to open in browser
+
+### Network Tools (new)
+- HTTP probe: status, final URL after redirects, Server / Content-Type /
+  Content-Length headers, latency
+- TCP parallel port scan over 24 common ports (21–27017)
+- TCP ping (reachability + latency)
+
+### Local Tools (new)
+- Sandboxed shell inside the app's private data dir (no root)
+- Whitelist of safe commands (pwd, ls, id, uname, env, ip addr, ping, etc.)
+- Per-command exit code / stdout / stderr / duration displayed
+- Documented Alpine chroot install procedure (PRoot + minirootfs) for a
+  full Linux environment when the user wants it
+
+### History
+- Past scans from backend with confidence chips
+- Tap to re-open detail, swipe-style delete
+- **Biometric lock** (new): optional fingerprint / device-credential gate
+  (`androidx.biometric`), toggled from Settings, graceful fallback when no
+  biometric is enrolled
+
+### Settings
+- Backend URL override (DataStore persisted)
+- Biometric-lock toggle with availability indicator
 
 ## Backend APIs
-- `POST /api/osint/scan` → runs Plan → Collect → Extract → Correlate → Report with Claude Sonnet 4.5 (emergentintegrations)
-- `POST /api/osint/classify` → quickly classify a target (username/email/domain/name)
-- `GET  /api/osint/history` → recent scans
-- `GET  /api/osint/scan/{id}` → full scan
-- `GET  /api/osint/export/{id}` → markdown report
-- `DELETE /api/osint/scan/{id}` → remove from history
+- `POST /api/osint/scan` — Plan → Collect → Extract → Correlate → Report
+  via Claude Sonnet 4.5 (emergentintegrations)
+- `POST /api/osint/classify` — quick kind detection
+- `GET  /api/osint/history` — recent scans
+- `GET  /api/osint/scan/{id}` — full scan
+- `GET  /api/osint/export/{id}` — markdown report
+- `DELETE /api/osint/scan/{id}` — remove from history
 
 ## Integration
 - **Model**: `anthropic / claude-sonnet-4-5-20250929`
-- **Key**: `EMERGENT_LLM_KEY` in `/app/backend/.env` (universal key, never shipped in the APK)
+- **Key**: `EMERGENT_LLM_KEY` in `/app/backend/.env` (never shipped in APK)
 
 ## Build instructions
-See `/app/android-project/README.md` for full APK build steps (Android Studio or `./gradlew assembleDebug`).
+See `/app/android-project/README.md` for full APK build steps.
 
-## Smart business enhancement
-- **History + shareable Markdown report** turns single scans into a repeatable intelligence workflow — each scan becomes a durable artefact the analyst can copy into Jira/Confluence/chat, boosting per-user engagement and retention.
+## Business enhancement
+History + Markdown export + biometric lock turn single scans into a durable
+intelligence workflow that users can safely share (or keep private) —
+boosting retention and trust for security professionals.
 
-## Known limitations
-- `Network` and `Local` modules are architectural placeholders.
-- `gradle/wrapper/gradle-wrapper.jar` is not committed; generated with `gradle wrapper` once (documented).
-- Expo ESLint config doesn't parse TS syntax; Metro bundles TS correctly (non-blocking).
+## Dependencies added in this iteration
+- `androidx.biometric:biometric:1.2.0-alpha05`
+- `androidx.fragment:fragment-ktx:1.8.4` (required by BiometricPrompt)
+- New permissions: `USE_BIOMETRIC`, `USE_FINGERPRINT`
+- `MainActivity` now extends `FragmentActivity` (required for BiometricPrompt)

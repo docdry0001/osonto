@@ -23,12 +23,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.emergent.stryker.ui.components.BiometricGate
 import com.emergent.stryker.ui.components.ConfidenceChip
 import com.emergent.stryker.ui.nav.Routes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(nav: NavHostController, vm: OsintViewModel = viewModel()) {
+    BiometricGate(title = "Unlock history") {
+        HistoryScreenContent(nav, vm)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistoryScreenContent(nav: NavHostController, vm: OsintViewModel) {
     val ui by vm.state.collectAsState()
     LaunchedEffect(Unit) { vm.refreshHistory() }
 
